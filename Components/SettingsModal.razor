@@ -1,0 +1,94 @@
+@inject SettingsService Settings
+@inject PulotState State
+@inject IJSRuntime JS
+
+<div data-modal class="absolute inset-0 z-10 flex items-center justify-center bg-black/80 p-4">
+    <div class="grid max-h-full w-full max-w-3xl grid-cols-2 content-start gap-x-6 gap-y-4 overflow-y-auto rounded-lg border border-cyan-700 bg-[#07101c] p-6 text-sm">
+        <h2 class="col-span-2 font-mono tracking-widest text-cyan-300">SETTINGS</h2>
+
+        <label class="block">Gemini API key
+            <input type="password" class="hud-input mt-1 w-full" @bind="_draft.ApiKey" autocomplete="off" />
+            <span class="text-[11px] text-cyan-700">Encrypted para sa Windows account mo.</span>
+        </label>
+
+        <label class="block">Model
+            <input class="hud-input mt-1 w-full" @bind="_draft.Model" />
+        </label>
+
+        <label class="block">Pitch: @_draft.Pitch.ToString("0.00")
+            <input type="range" min="0.5" max="2" step="0.05" class="w-full accent-cyan-400" @bind="_draft.Pitch" @bind:event="oninput" />
+        </label>
+
+        <label class="block">Rate: @_draft.Rate.ToString("0.00")
+            <input type="range" min="0.5" max="2" step="0.05" class="w-full accent-cyan-400" @bind="_draft.Rate" @bind:event="oninput" />
+        </label>
+
+        <label class="block">Voice
+            <select class="hud-input mt-1 w-full" @bind="_draft.VoiceName">
+                <option value="">Auto (Filipino kung meron)</option>
+                @foreach (var voice in _voices)
+                {
+                    <option value="@voice">@voice</option>
+                }
+            </select>
+        </label>
+        <button class="hud-btn self-end justify-self-start border border-cyan-800" @onclick="TestVoiceAsync">Test voice</button>
+
+        <label class="block">Speech-to-text
+            <select class="hud-input mt-1 w-full" @bind="_draft.SttEngine">
+                <option value="@SttEngine.Auto">Auto (Web Speech, fallback Gemini)</option>
+                <option value="@SttEngine.WebSpeech">Web Speech lang (live words)</option>
+                <option value="@SttEngine.Gemini">Gemini transcription</option>
+            </select>
+        </label>
+
+        <label class="block">STT language
+            <select class="hud-input mt-1 w-full" @bind="_draft.SttLanguage">
+                <option value="fil-PH">Filipino (fil-PH)</option>
+                <option value="en-PH">English, Philippines (en-PH)</option>
+                <option value="en-US">English, US (en-US)</option>
+            </select>
+        </label>
+
+        <label class="flex items-center gap-2">
+            <input type="checkbox" class="accent-cyan-400" @bind="_draft.VoiceBargeIn" />
+            Voice barge-in (mas maganda kung naka-headphones)
+        </label>
+
+        <button class="hud-btn border border-cyan-800" @onclick="Settings.ClearMemory">
+            Clear memory (@Settings.Memory.Count messages)
+        </button>
+
+        <div class="col-span-2 flex justify-end gap-2 pt-2">
+            <button class="hud-btn" @onclick="() => OnClose.InvokeAsync(false)">Cancel</button>
+            <button class="hud-btn border border-cyan-400 text-cyan-200" @onclick="SaveAsync">Save</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<bool> OnClose { get; set; }
+
+    private PulotSettings _draft = default!;
+    private string[] _voices = [];
+
+    protected override void OnInitialized() => _draft = Settings.Current with { };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _voices = await JS.InvokeAsync<string[]>("pulot.getVoices");
+        StateHasChanged();
+    }
+
+    private async Task TestVoiceAsync() =>
+        await JS.InvokeVoidAsync("pulot.speak", "Arf! Kumusta, boss? Ako si Pulot.", _draft.Rate, _draft.Pitch, _draft.VoiceName);
+
+    private async Task SaveAsync()
+    {
+        Settings.Save(_draft);
+        State.Error = null;
+        State.Notify();
+        await OnClose.InvokeAsync(true);
+    }
+}

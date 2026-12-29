@@ -1,0 +1,140 @@
+@implements IDisposable
+@inject PulotState State
+@inject VoiceController Voice
+@inject SettingsService Settings
+@inject IWindowService Window
+@inject IJSRuntime JS
+
+<div class="flex h-screen flex-col overflow-hidden bg-[#04070d] text-cyan-100 select-none">
+
+    <header class="drag flex items-center justify-between border-b border-cyan-900/60 px-3 py-2 font-mono text-sm">
+        <span class="tracking-[0.35em] text-cyan-300 glow">PULOT</span>
+        <div class="no-drag flex gap-1">
+            <button class="hud-btn" title="Settings" @onclick="() => _showSettings = true">⚙</button>
+            <button class="hud-btn" title="Minimize" @onclick="Window.Minimize">—</button>
+            <button class="hud-btn" title="Maximize / Restore" @onclick="Window.ToggleMaximize">▢</button>
+            <button class="hud-btn hover:!bg-red-600 hover:!text-white" title="Close" @onclick="Window.Close">✕</button>
+        </div>
+    </header>
+
+    <div class="flex min-h-0 flex-1">
+    <section class="flex w-2/5 max-w-[560px] flex-col items-center justify-center gap-4 border-r border-cyan-900/60">
+        <button class="orb @StateClass" title="Click or press Space" @onclick="OrbClickAsync">
+            <span class="orb-ring"></span>
+            <span class="orb-core"></span>
+        </button>
+        <div class="font-mono text-xs tracking-[0.3em] uppercase text-cyan-400">@State.State</div>
+        <div class="text-xs text-cyan-700">@Hint</div>
+    </section>
+
+    <div class="flex min-w-0 flex-1 flex-col gap-3 p-4">
+    @if (State.Error is not null)
+    {
+        <div class="rounded border border-red-500/50 bg-red-950/40 px-3 py-2 text-xs text-red-200 select-text">@State.Error</div>
+    }
+    @if (State.Notice is not null)
+    {
+        <div class="rounded border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">@State.Notice</div>
+    }
+
+    <main @ref="_log" class="min-h-0 flex-1 space-y-3 overflow-y-auto rounded border border-cyan-900/60 bg-cyan-950/20 p-5 text-base select-text">
+        @if (State.Transcript.Count == 0 && State.Interim.Length == 0)
+        {
+            <p class="text-cyan-700">Arf! Pindutin ang orb o Space, tapos magsalita ka, boss.</p>
+        }
+        @foreach (var line in State.Transcript)
+        {
+            if (line.Role == VoiceController.ActionRole)
+            {
+                <p class="font-mono text-xs text-amber-300 break-all">▶ @line.Text</p>
+                continue;
+            }
+            <p>
+                <span class="mr-2 font-mono text-[10px] uppercase @(line.Role == ChatMessage.User ? "text-emerald-400" : "text-cyan-400")">
+                    @(line.Role == ChatMessage.User ? "Ikaw" : "Pulot")
+                </span>@line.Text
+            </p>
+        }
+        @if (State.Interim.Length > 0)
+        {
+            <p class="italic text-cyan-500">@State.Interim</p>
+        }
+    </main>
+
+    <form class="flex gap-2" @onsubmit="SendTypedAsync" @onsubmit:preventDefault>
+        <input class="hud-input flex-1" placeholder="…o mag-type dito" @bind="_typed" @bind:event="oninput" />
+        <button type="submit" class="hud-btn border border-cyan-800 px-5">Send</button>
+    </form>
+    </div>
+    </div>
+
+    <footer class="flex justify-between border-t border-cyan-900/60 px-3 py-1.5 font-mono text-[11px] text-cyan-500">
+        <span>STT @Ms(State.SttMs)</span>
+        <span>LLM @Ms(State.LlmMs)</span>
+        <span>@State.State.ToString().ToUpperInvariant()</span>
+        <span>MIC @(State.MicOn ? $"{State.MicLevel * 100:0}%" : "OFF")</span>
+    </footer>
+
+    @if (_showSettings)
+    {
+        <SettingsModal OnClose="CloseSettingsAsync" />
+    }
+</div>
+
+@code {
+    private ElementReference _log;
+    private bool _showSettings;
+    private string _typed = "";
+    private int _scrollKey;
+
+    private string StateClass => "orb-" + State.State.ToString().ToLowerInvariant();
+
+    private string Hint => State.State switch
+    {
+        HudState.Idle => "Space: buksan ang mic",
+        HudState.Listening => "Space: isara ang mic",
+        _ => "Space: patigilin si Pulot"
+    };
+
+    private static string Ms(long? value) => value is null ? "—" : $"{value} ms";
+
+    protected override void OnInitialized() => State.Changed += Refresh;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _showSettings = Settings.Current.ApiKey.Length == 0;
+            if (_showSettings) StateHasChanged();
+            await Voice.InitializeAsync();
+        }
+
+        // Auto-scroll only when the text grows, not on every mic-level update.
+        var key = HashCode.Combine(State.Transcript.Count, State.Transcript.LastOrDefault()?.Text.Length, State.Interim.Length);
+        if (key != _scrollKey)
+        {
+            _scrollKey = key;
+            await JS.InvokeVoidAsync("pulot.scrollToEnd", _log);
+        }
+    }
+
+    private Task OrbClickAsync() =>
+        State.State is HudState.Thinking or HudState.Speaking ? Voice.OnSpace() : Voice.ToggleMicAsync();
+
+    private async Task SendTypedAsync()
+    {
+        var text = _typed;
+        _typed = "";
+        await Voice.SubmitAsync(text);
+    }
+
+    private async Task CloseSettingsAsync(bool saved)
+    {
+        _showSettings = false;
+        if (saved) await Voice.ApplySettingsAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.Changed -= Refresh;
+}

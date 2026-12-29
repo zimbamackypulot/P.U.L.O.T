@@ -1,0 +1,25 @@
+<Window x:Class="Pulot.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Pulot"
+        xmlns:blazor="clr-namespace:Microsoft.AspNetCore.Components.WebView.Wpf;assembly=Microsoft.AspNetCore.Components.WebView.Wpf"
+        xmlns:components="clr-namespace:Pulot.Components"
+        Title="PULOT" Width="1200" Height="760" MinWidth="860" MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize"
+        Background="#04070D">
+    <!-- AllowsTransparency stays False on purpose: WebView2 is a child HWND and does not paint in a layered window. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <!-- The 6px border is the resize grip; the WebView would otherwise swallow edge mouse events. -->
+    <Border x:Name="Frame" BorderBrush="#0E7490" BorderThickness="1" Padding="5">
+        <local:PulotWebView x:Name="WebView" HostPage="wwwroot\index.html">
+            <local:PulotWebView.RootComponents>
+                <blazor:RootComponent Selector="#app" ComponentType="{x:Type components:Home}" />
+            </local:PulotWebView.RootComponents>
+        </local:PulotWebView>
+    </Border>
+</Window>

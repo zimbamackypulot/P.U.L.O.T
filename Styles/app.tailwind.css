@@ -1,0 +1,41 @@
+@import "tailwindcss" source(none);
+@source "../Components";
+
+html, body { margin: 0; background: #04070d; font-family: "Segoe UI", sans-serif; }
+:root { --level: 0; }
+
+.drag { app-region: drag; }
+.no-drag { app-region: no-drag; }
+.glow { text-shadow: 0 0 12px #22d3ee; }
+
+@layer components {
+  .hud-btn { @apply cursor-pointer rounded px-2 py-1 text-cyan-400 hover:bg-cyan-900/40; }
+  .hud-input { @apply rounded border border-cyan-800 bg-black/40 px-2 py-1 text-cyan-100 outline-none focus:border-cyan-400; }
+}
+
+/* Audio-reactive orb. --level (0..1) is written every frame by pulotInterop.js. */
+.orb { position: relative; width: 280px; height: 280px; cursor: pointer; --tone: 34 211 238; }
+.orb-listening { --tone: 52 211 153; }
+.orb-thinking  { --tone: 250 204 21; }
+.orb-speaking  { --tone: 34 211 238; }
+
+.orb-core, .orb-ring { position: absolute; border-radius: 9999px; }
+.orb-core {
+  inset: 52px;
+  background: radial-gradient(circle at 40% 35%, #fff 0%, rgb(var(--tone)) 30%, rgb(var(--tone) / 0.12) 72%);
+  transform: scale(calc(1 + var(--level) * 0.45));
+  box-shadow: 0 0 calc(24px + var(--level) * 70px) rgb(var(--tone) / calc(0.45 + var(--level) * 0.55));
+}
+.orb-ring {
+  inset: 8px;
+  border: 2px solid rgb(var(--tone) / 0.5);
+  border-top-color: rgb(var(--tone));
+  transform: scale(calc(1 + var(--level) * 0.12));
+}
+.orb-idle .orb-core { opacity: 0.45; }
+.orb-thinking .orb-ring { animation: spin 0.9s linear infinite; }
+/* speechSynthesis exposes no audio stream to analyse, so speaking uses a synthetic pulse. */
+.orb-speaking .orb-core { animation: talk 0.42s ease-in-out infinite alternate; }
+
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes talk { from { scale: 0.94; } to { scale: 1.14; } }
